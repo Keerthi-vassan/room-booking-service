@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  bookings Booking[]
+  series   BookingSeries[]
+
+  @@map("users")
+}
+
+model Room {
+  id       Int    @id @default(autoincrement())
+  name     String @unique
+  capacity Int
+  floor    Int
+
+  bookings Booking[]
+  series   BookingSeries[]
+
+  @@map("rooms")
+}
+
+// One weekly recurring booking. Each week is stored as its own row in
+// `bookings` (linked by seriesId), so availability checks only ever look
+// at one table and a single week can be moved or cancelled on its own.
+model BookingSeries {
+  id        Int      @id @default(autoincrement())
+  roomId    Int      @map("room_id")
+  userId    Int      @map("user_id")
+  title     String
+  weeks     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room     Room      @relation(fields: [roomId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
+  bookings Booking[]
+
+  @@map("booking_series")
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+// Times are stored as timestamptz (UTC). Intervals are half-open [start, end),
+// so a 10:00-11:00 booking and an 11:00-12:00 booking do not overlap.
+// Double-booking is prevented by an exclusion constraint added in the
+// migration SQL (Prisma's schema language can't express it).
+model Booking {
+  id        Int           @id @default(autoincrement())
+  roomId    Int           @map("room_id")
+  userId    Int           @map("user_id")
+  seriesId  Int?          @map("series_id")
+  title     String
+  startAt   DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt     DateTime      @map("end_at") @db.Timestamptz(3)
+  status    BookingStatus @default(CONFIRMED)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  room   Room           @relation(fields: [roomId], references: [id])
+  user   User           @relation(fields: [userId], references: [id])
+  series BookingSeries? @relation(fields: [seriesId], references: [id])
+
+  @@index([roomId, startAt])
+  @@index([userId, startAt])
+  @@map("bookings")
+}
