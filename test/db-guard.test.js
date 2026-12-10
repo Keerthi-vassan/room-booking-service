@@ -1,6 +1,6 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { prisma, resetDb, at, ASHA, BEN, FOCUS_POD } from "./helpers.js";
+import { prisma, resetDb, at, ASHA, BEN, ROOM_1 } from "./helpers.js";
 import { route, isOverlapViolation } from "../src/lib/http.js";
 
 beforeEach(resetDb);
@@ -11,7 +11,7 @@ after(() => prisma.$disconnect());
 // to prove the exclusion constraint is the real guard and becomes a 409.
 
 const data = (userId, start, end) => ({
-  roomId: FOCUS_POD, userId, title: "Sync", startAt: new Date(start), endAt: new Date(end),
+  roomId: ROOM_1, userId, title: "Sync", startAt: new Date(start), endAt: new Date(end),
 });
 
 test("Postgres rejects an overlapping insert, and we recognise the error", async () => {

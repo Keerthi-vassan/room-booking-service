@@ -8,9 +8,9 @@ export const USERS = [
 ];
 
 export const ROOMS = [
-  { name: "Focus Pod", capacity: 2, floor: 1 },
-  { name: "Huddle", capacity: 4, floor: 1 },
-  { name: "Boardroom", capacity: 12, floor: 2 },
+  { name: "Room 1", capacity: 2, floor: 1 },
+  { name: "Room 2", capacity: 4, floor: 1 },
+  { name: "Room 3", capacity: 12, floor: 2 },
 ];
 
 // upsert keeps the seed safe to re-run.

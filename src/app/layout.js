@@ -1,12 +1,14 @@
+import "./globals.css";
+
 export const metadata = {
-  title: "Room Booking API",
-  description: "Backend service for booking office meeting rooms",
+  title: "Room Booking",
+  description: "Find, book and manage office meeting rooms",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: "system-ui, sans-serif", margin: "2rem" }}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

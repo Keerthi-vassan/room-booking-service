@@ -1,6 +1,6 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { prisma, resetDb, call, at, ASHA, BEN, FOCUS_POD, HUDDLE } from "./helpers.js";
+import { prisma, resetDb, call, at, ASHA, BEN, ROOM_1, ROOM_2 } from "./helpers.js";
 import { POST } from "../src/app/api/bookings/route.js";
 import { GET as MINE } from "../src/app/api/bookings/me/route.js";
 import { GET as GET_ONE, PATCH, DELETE } from "../src/app/api/bookings/[id]/route.js";
@@ -9,7 +9,7 @@ beforeEach(resetDb);
 after(() => prisma.$disconnect());
 
 const book = (user, body) => call(POST, { method: "POST", user, body });
-const slot = (start, end, roomId = FOCUS_POD) => ({ roomId, title: "Sync", startAt: start, endAt: end });
+const slot = (start, end, roomId = ROOM_1) => ({ roomId, title: "Sync", startAt: start, endAt: end });
 
 test("books a free room", async () => {
   const res = await book(ASHA, slot(at(1, 10), at(1, 11)));
@@ -33,8 +33,8 @@ test("allows back-to-back bookings (half-open intervals)", async () => {
 });
 
 test("the same time in a different room is fine", async () => {
-  await book(ASHA, slot(at(1, 10), at(1, 11), FOCUS_POD));
-  assert.equal((await book(BEN, slot(at(1, 10), at(1, 11), HUDDLE))).status, 201);
+  await book(ASHA, slot(at(1, 10), at(1, 11), ROOM_1));
+  assert.equal((await book(BEN, slot(at(1, 10), at(1, 11), ROOM_2))).status, 201);
 });
 
 test("concurrent requests for the same slot: exactly one wins, the rest get 409", async () => {
@@ -91,10 +91,10 @@ test("rescheduling into someone else's slot is 409", async () => {
 test("can move a booking to another room", async () => {
   const { body: b } = await book(ASHA, slot(at(1, 10), at(1, 11)));
   const res = await call(PATCH, {
-    method: "PATCH", user: ASHA, params: { id: String(b.id) }, body: { roomId: HUDDLE },
+    method: "PATCH", user: ASHA, params: { id: String(b.id) }, body: { roomId: ROOM_2 },
   });
   assert.equal(res.status, 200);
-  assert.equal(res.body.roomId, HUDDLE);
+  assert.equal(res.body.roomId, ROOM_2);
 });
 
 test("only the owner can change or cancel; others get 403", async () => {
@@ -137,5 +137,5 @@ test("GET /bookings/me lists only my upcoming confirmed bookings", async () => {
   const res = await call(MINE, { user: ASHA });
   assert.equal(res.status, 200);
   assert.equal(res.body.length, 1);
-  assert.equal(res.body[0].room.name, "Focus Pod");
+  assert.equal(res.body[0].room.name, "Room 1");
 });

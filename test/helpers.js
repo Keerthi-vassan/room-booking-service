@@ -5,7 +5,7 @@ export { prisma };
 
 // Seeded ids (RESTART IDENTITY makes them predictable).
 export const ASHA = 1, BEN = 2, CHEN = 3;
-export const FOCUS_POD = 1, HUDDLE = 2, BOARDROOM = 3;
+export const ROOM_1 = 1, ROOM_2 = 2, ROOM_3 = 3;
 
 export async function resetDb() {
   await prisma.$executeRawUnsafe(

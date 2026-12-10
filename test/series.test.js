@@ -1,6 +1,6 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { prisma, resetDb, call, at, ASHA, BEN, BOARDROOM } from "./helpers.js";
+import { prisma, resetDb, call, at, ASHA, BEN, ROOM_3 } from "./helpers.js";
 import { POST as BOOK } from "../src/app/api/bookings/route.js";
 import { DELETE as CANCEL_ONE } from "../src/app/api/bookings/[id]/route.js";
 import { POST, } from "../src/app/api/booking-series/route.js";
@@ -12,7 +12,7 @@ after(() => prisma.$disconnect());
 const weekly = (user, weeks, start = at(1, 9), end = at(1, 10)) =>
   call(POST, {
     method: "POST", user,
-    body: { roomId: BOARDROOM, title: "Team weekly", startAt: start, endAt: end, weeks },
+    body: { roomId: ROOM_3, title: "Team weekly", startAt: start, endAt: end, weeks },
   });
 
 test("books every week of a series at the same time", async () => {
@@ -27,7 +27,7 @@ test("books every week of a series at the same time", async () => {
 test("all-or-nothing: a clash in week 3 books nothing and lists the clash", async () => {
   const blocker = await call(BOOK, {
     method: "POST", user: BEN,
-    body: { roomId: BOARDROOM, title: "Offsite", startAt: at(15, 9, 30), endAt: at(15, 11) },
+    body: { roomId: ROOM_3, title: "Offsite", startAt: at(15, 9, 30), endAt: at(15, 11) },
   });
   const res = await weekly(ASHA, 4);
   assert.equal(res.status, 409);

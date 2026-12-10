@@ -6,32 +6,122 @@ A backend service for finding a free meeting room, booking it, changing or cance
 
 ---
 
-## Setup
+## How to run
 
-Requirements: Node.js 22 or later, and Docker (for Postgres).
+### 1. Prerequisites
+
+| Tool | Version | Check with |
+|---|---|---|
+| Node.js | 22 or later | `node -v` |
+| npm | comes with Node | `npm -v` |
+| Docker (with Compose) | any recent | `docker compose version` |
+| Git | any | `git --version` |
+
+Docker is only used to run PostgreSQL. If you'd rather use your own Postgres, see [Using your own Postgres](#using-your-own-postgres-instead-of-docker).
+
+### 2. Get the code and install dependencies
 
 ```bash
-npm install                 # also runs `prisma generate`
-cp .env.example .env
-npm run db:up               # starts Postgres on localhost:5432 (dev + test databases)
-npm run db:migrate          # applies migrations to the dev database
-npm run db:seed             # adds 3 users and 3 rooms
-npm run dev                 # http://localhost:3000
+git clone https://github.com/Keerthi-vassan/room-booking-service.git
+cd room-booking-service
+npm install        # also generates the Prisma client
 ```
 
-Run the tests (uses the separate `room_booking_test` database and migrates it first):
+### 3. Create your `.env`
+
+```bash
+cp .env.example .env
+```
+
+The defaults already match the Docker database, so you don't need to edit anything.
+
+### 4. Start the database
+
+Make sure Docker is running, then:
+
+```bash
+npm run db:up
+```
+
+This starts PostgreSQL 17 on `localhost:5432` and creates two databases: `room_booking` (for the app) and `room_booking_test` (for the tests). Give it a few seconds on first start.
+
+### 5. Create the tables and add sample data
+
+```bash
+npm run db:migrate   # creates the tables and constraints
+npm run db:seed      # adds 3 users and 3 rooms (safe to run again)
+```
+
+### 6. Start the app
+
+```bash
+npm run dev
+```
+
+Open **http://localhost:3000**. You'll see a small demo UI:
+
+1. **Acting as**: pick a user (there's no login; this sets the `X-User-Id` header).
+2. **Find a free room**: choose a date, time and optional minimum seats, then **Search**.
+3. **Book** a room once, or set *Repeat weekly* above 1 to book a weekly series.
+4. **My upcoming bookings**: reschedule or cancel a booking, or cancel a whole series.
+5. **Room schedule**: see any room's bookings for the next 7 days.
+
+The UI only calls the REST API (see [API](#api)); every rule lives in the backend. You can also call the API directly with `curl`. See the [examples](#examples).
+
+### 7. Run the tests
 
 ```bash
 npm test
 ```
 
-> If you already have Postgres running elsewhere, skip `db:up` and point `DATABASE_URL` / `TEST_DATABASE_URL` in `.env` at it. The test database must exist.
+This migrates the separate `room_booking_test` database, then runs all tests against it. Your app data in `room_booking` is never touched.
+
+### Stopping and resetting
+
+```bash
+# stop the app: press Ctrl+C in the terminal running `npm run dev`
+docker compose stop        # stop the database (data is kept)
+docker compose down -v     # stop it AND delete all data; run steps 4-5 again afterwards
+```
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `port 5432 is already allocated` | Another Postgres is running. Stop it, or change the left side of `"5432:5432"` in `docker-compose.yml` (e.g. `"5433:5432"`) and the port in both URLs in `.env`. |
+| `Can't reach database server` | Docker isn't running, or the database is still starting. Run `docker compose ps` and wait until it's up. |
+| Tests fail with `database "room_booking_test" does not exist` | The test database is only created the first time the Docker volume is made. Run `docker compose down -v && npm run db:up`, then steps 5 and 7. |
+| `Cannot find module '../generated/prisma'` | Run `npx prisma generate` (normally done by `npm install`). |
+| Port 3000 is in use | `npm run dev -- -p 3001`, then open http://localhost:3001. |
+
+### Using your own Postgres instead of Docker
+
+Skip step 4. Create the two databases yourself:
+
+```sql
+CREATE DATABASE room_booking;
+CREATE DATABASE room_booking_test;
+```
+
+Then put their connection strings in `.env` as `DATABASE_URL` and `TEST_DATABASE_URL`. The migration enables the `btree_gist` extension, so the database user needs permission to create extensions (on most local installs it already has it). Then continue from step 5.
+
+### All commands
+
+| Command | What it does |
+|---|---|
+| `npm run db:up` | Start Postgres in Docker |
+| `npm run db:migrate` | Apply migrations to the app database |
+| `npm run db:seed` | Add sample users and rooms |
+| `npm run dev` | Start the app at http://localhost:3000 |
+| `npm test` | Migrate the test database and run all tests |
+| `npm run lint` | Lint |
+| `npm run build` / `npm start` | Production build / run it |
 
 ### Seed data
 
 | Users (`X-User-Id`) | Rooms (`id`: name, capacity) |
 |---|---|
-| 1 Asha · 2 Ben · 3 Chen | 1: Focus Pod, 2 · 2: Huddle, 4 · 3: Boardroom, 12 |
+| 1 Asha · 2 Ben · 3 Chen | Room 1 (2 seats) · Room 2 (4) · Room 3 (12) |
 
 ---
 
@@ -84,6 +174,7 @@ All request/response bodies are JSON. Endpoints that change data need the `X-Use
 
 | Method | Path | Description |
 |---|---|---|
+| GET | `/api/users` | Users (id, name), for the demo UI's user picker |
 | GET | `/api/rooms` | All rooms |
 | GET | `/api/rooms?start=&end=&capacity=` | Rooms free for the whole window (optionally seating at least `capacity`) |
 | GET | `/api/rooms/:id/bookings?from=&to=` | A room's confirmed bookings (default: next 7 days, max 90) |
@@ -127,7 +218,7 @@ curl -X POST localhost:3000/api/bookings -H 'content-type: application/json' -H 
 curl -X PATCH localhost:3000/api/bookings/1 -H 'content-type: application/json' -H 'x-user-id: 1' \
   -d '{"startAt":"2027-01-04T10:30:00Z","endAt":"2027-01-04T11:30:00Z"}'
 
-# Book the Boardroom every Monday 09:00-10:00 for 10 weeks
+# Book Room 3 every Monday 09:00-10:00 for 10 weeks
 curl -X POST localhost:3000/api/booking-series -H 'content-type: application/json' -H 'x-user-id: 3' \
   -d '{"roomId":3,"title":"Team weekly","startAt":"2027-01-04T09:00:00Z","endAt":"2027-01-04T10:00:00Z","weeks":10}'
 
@@ -144,6 +235,7 @@ prisma/schema.prisma            data model
 prisma/migrations/              SQL migrations (incl. hand-written constraints)
 prisma/seed.js                  seed users + rooms
 src/app/api/**/route.js         route handlers (one file per URL)
+src/app/page.js                 demo UI (client component calling the API)
 src/lib/db.js                   Prisma client
 src/lib/http.js                 HttpError, JSON responses, error → status mapping
 src/lib/auth.js                 requireUser (X-User-Id)
@@ -156,7 +248,7 @@ test/*.test.js                  tests (call route handlers with real Requests ag
 
 ## Tests
 
-45 tests across five files, run against a real Postgres test database (truncated and re-seeded before each test):
+46 tests across five files, run against a real Postgres test database (truncated and re-seeded before each test):
 
 - **bookings**: book, clash (409 naming the clash), back-to-back allowed, other room OK, concurrent requests (exactly one 201), validation, 401/404, reschedule, move room, owner-only (403), cancel frees the slot, cancel twice / edit cancelled (409), my bookings
 - **rooms**: list, free-room search, back-to-back doesn't look busy, capacity filter, bad windows, room schedule, unknown room

@@ -1,6 +1,6 @@
 import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { prisma, resetDb, call, at, ASHA, BEN, FOCUS_POD, BOARDROOM } from "./helpers.js";
+import { prisma, resetDb, call, at, ASHA, BEN, ROOM_1, ROOM_3 } from "./helpers.js";
 import { POST as BOOK } from "../src/app/api/bookings/route.js";
 import { GET as MINE } from "../src/app/api/bookings/me/route.js";
 import { PATCH, DELETE } from "../src/app/api/bookings/[id]/route.js";
@@ -18,7 +18,7 @@ const minutesFromNow = (m) => new Date(Date.now() + m * MIN);
 // that has started or ended insert it straight into the database.
 const insertBooking = (startAt, endAt, extra = {}) =>
   prisma.booking.create({
-    data: { roomId: FOCUS_POD, userId: ASHA, title: "Sync", startAt, endAt, ...extra },
+    data: { roomId: ROOM_1, userId: ASHA, title: "Sync", startAt, endAt, ...extra },
   });
 
 // Temporarily replaces a method on a Prisma model (node:test's mock.method
@@ -74,7 +74,7 @@ test("my bookings leaves out bookings that have already ended", async () => {
 // ---------------------------------------------------------------------------
 
 test("an edit loses with 409 BOOKING_CHANGED if the booking changed after it was read", async (t) => {
-  const { body: b } = await book(ASHA, { roomId: FOCUS_POD, title: "Sync", startAt: at(1, 10), endAt: at(1, 11) });
+  const { body: b } = await book(ASHA, { roomId: ROOM_1, title: "Sync", startAt: at(1, 10), endAt: at(1, 11) });
 
   // Simulate a second request landing in between: right after the handler
   // reads the booking, someone else renames it (which bumps updatedAt).
@@ -93,7 +93,7 @@ test("an edit loses with 409 BOOKING_CHANGED if the booking changed after it was
 });
 
 test("cancel reports 409 BOOKING_CHANGED if its conditional update matched nothing for no visible reason", async (t) => {
-  const { body: b } = await book(ASHA, { roomId: FOCUS_POD, title: "Sync", startAt: at(1, 10), endAt: at(1, 11) });
+  const { body: b } = await book(ASHA, { roomId: ROOM_1, title: "Sync", startAt: at(1, 10), endAt: at(1, 11) });
   // Force the race branch: the conditional update matches 0 rows, yet a re-read
   // shows the booking confirmed, owned and not ended.
   stub(t, prisma.booking, "updateMany", (_real, restore) => async () => {
@@ -110,15 +110,15 @@ test("cancel reports 409 BOOKING_CHANGED if its conditional update matched nothi
 // ---------------------------------------------------------------------------
 
 test("moving a booking to a room that doesn't exist is 404", async () => {
-  const { body: b } = await book(ASHA, { roomId: FOCUS_POD, title: "Sync", startAt: at(1, 10), endAt: at(1, 11) });
+  const { body: b } = await book(ASHA, { roomId: ROOM_1, title: "Sync", startAt: at(1, 10), endAt: at(1, 11) });
   const res = await patch(ASHA, b.id, { roomId: 999 });
   assert.equal(res.status, 404);
   const stored = await prisma.booking.findUnique({ where: { id: b.id } });
-  assert.equal(stored.roomId, FOCUS_POD);
+  assert.equal(stored.roomId, ROOM_1);
 });
 
 test("title: 200 characters is fine, 201 is 400, and whitespace is trimmed", async () => {
-  const base = { roomId: FOCUS_POD, startAt: at(1, 10), endAt: at(1, 11) };
+  const base = { roomId: ROOM_1, startAt: at(1, 10), endAt: at(1, 11) };
   assert.equal((await book(ASHA, { ...base, title: "x".repeat(201) })).status, 400);
   const ok = await book(ASHA, { ...base, title: "  " + "x".repeat(200) + "  " });
   assert.equal(ok.status, 201);
@@ -146,7 +146,7 @@ test("a weekly booking a week or longer is 400 (it would overlap its own next we
   const series = (endAt) =>
     call(SERIES, {
       method: "POST", user: ASHA,
-      body: { roomId: BOARDROOM, title: "Long", startAt: start, endAt, weeks: 2 },
+      body: { roomId: ROOM_3, title: "Long", startAt: start, endAt, weeks: 2 },
     });
   assert.equal((await series(plus(WEEK))).status, 400);
   assert.equal((await series(plus(WEEK + 60 * MIN))).status, 400);
@@ -160,7 +160,7 @@ test("a weekly booking a week or longer is 400 (it would overlap its own next we
 test("GET a series returns it with its weeks in order", async () => {
   const { body: s } = await call(SERIES, {
     method: "POST", user: ASHA,
-    body: { roomId: BOARDROOM, title: "Weekly", startAt: at(1, 9), endAt: at(1, 10), weeks: 3 },
+    body: { roomId: ROOM_3, title: "Weekly", startAt: at(1, 9), endAt: at(1, 10), weeks: 3 },
   });
   const res = await call(GET_SERIES, { user: BEN, params: { id: String(s.id) } }); // anyone can view
   assert.equal(res.status, 200);
@@ -179,10 +179,10 @@ test("cancelling a series leaves weeks that already happened untouched", async (
   const firstStart = Date.now() - WEEK + 60 * MIN;
   const s = await prisma.bookingSeries.create({
     data: {
-      roomId: BOARDROOM, userId: ASHA, title: "Weekly", weeks: 3,
+      roomId: ROOM_3, userId: ASHA, title: "Weekly", weeks: 3,
       bookings: {
         create: [0, 1, 2].map((i) => ({
-          roomId: BOARDROOM, userId: ASHA, title: "Weekly",
+          roomId: ROOM_3, userId: ASHA, title: "Weekly",
           startAt: new Date(firstStart + i * WEEK),
           endAt: new Date(firstStart + i * WEEK + 30 * MIN),
         })),
